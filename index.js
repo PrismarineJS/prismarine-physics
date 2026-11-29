@@ -38,6 +38,7 @@ function Physics (mcData, world) {
 
   // NOTE: Copper trapdoors is coming in 1.21.
   const trapdoorIds = new Set()
+  if (blocksByName.trapdoor) { trapdoorIds.add(blocksByName.trapdoor.id) } // wooden, before 1.13
   if (blocksByName.iron_trapdoor) { trapdoorIds.add(blocksByName.iron_trapdoor.id) } // 1.8+
   if (blocksByName.acacia_trapdoor) { trapdoorIds.add(blocksByName.acacia_trapdoor.id) } // 1.13+
   if (blocksByName.birch_trapdoor) { trapdoorIds.add(blocksByName.birch_trapdoor.id) } // 1.13+
@@ -462,7 +463,8 @@ function Physics (mcData, world) {
       const blockBelow = world.getBlock(pos.offset(0, -1, 0))
       if (blockBelow.type !== ladderId) { return false } // condition 1.
       const blockProperties = block._properties
-      if (!blockProperties.open) { return false } // condition 2.
+      // Before 1.13 the properties come from strings, so open is 'true' or 'false'
+      if (blockProperties.open !== true && blockProperties.open !== 'true') { return false } // condition 2.
       if (blockProperties.facing !== blockBelow.getProperties().facing) { return false } // condition 3
       return true
     }
