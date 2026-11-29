@@ -36,7 +36,6 @@ function Physics (mcData, world) {
   const vineId = blocksByName.vine.id
   const scaffoldingId = blocksByName.scaffolding ? blocksByName.scaffolding.id : -1 // 1.14+
 
-  // NOTE: Copper trapdoors is coming in 1.21.
   const trapdoorIds = new Set()
   if (blocksByName.iron_trapdoor) { trapdoorIds.add(blocksByName.iron_trapdoor.id) } // 1.8+
   if (blocksByName.acacia_trapdoor) { trapdoorIds.add(blocksByName.acacia_trapdoor.id) } // 1.13+
@@ -49,6 +48,14 @@ function Physics (mcData, world) {
   if (blocksByName.warped_trapdoor) { trapdoorIds.add(blocksByName.warped_trapdoor.id) } // 1.16+
   if (blocksByName.mangrove_trapdoor) { trapdoorIds.add(blocksByName.mangrove_trapdoor.id) } // 1.19+
   if (blocksByName.cherry_trapdoor) { trapdoorIds.add(blocksByName.cherry_trapdoor.id) } // 1.20+
+  if (blocksByName.bamboo_trapdoor) { trapdoorIds.add(blocksByName.bamboo_trapdoor.id) } // 1.20+
+  if (blocksByName.pale_oak_trapdoor) { trapdoorIds.add(blocksByName.pale_oak_trapdoor.id) } // 1.21.4+
+  for (const age of ['', 'exposed_', 'weathered_', 'oxidized_']) { // copper, waxed or not, 1.21+
+    const copper = blocksByName[`${age}copper_trapdoor`]
+    const waxed = blocksByName[`waxed_${age}copper_trapdoor`]
+    if (copper) { trapdoorIds.add(copper.id) }
+    if (waxed) { trapdoorIds.add(waxed.id) }
+  }
 
   const waterLike = new Set()
   if (blocksByName.seagrass) waterLike.add(blocksByName.seagrass.id) // 1.13+
