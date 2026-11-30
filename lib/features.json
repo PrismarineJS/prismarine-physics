@@ -40,6 +40,16 @@
     "versions": ["1.9", "1.10", "1.11", "1.12", "1.13", "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20"]
   },
   {
+    "name": "crouchingPose",
+    "description": "The crouching pose is 1.5 high, kept while standing does not fit, and a player with no room to crouch crawls (Player.updatePlayerPose)",
+    "versions": ["1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3"]
+  },
+  {
+    "name": "sneakingSize",
+    "description": "A sneaking player is 1.65 high, and stays so while 1.8 does not fit (EntityPlayer.updateSize)",
+    "versions": ["1.9", "1.10", "1.11", "1.12", "1.13"]
+  },
+  {
     "name": "sneakStopsSprinting",
     "description": "Sneaking stops a running sprint (the forward impulse drops below 0.8); since 1.14 sneaking only prevents starting one",
     "versions": ["1.8", "1.9", "1.10", "1.11", "1.12", "1.13"]
