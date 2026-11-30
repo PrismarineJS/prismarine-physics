@@ -112,9 +112,52 @@ function Physics (mcData, world) {
     throw new Error('No liquid gravity settings, have you made sure the liquid gravity features are up to date?')
   }
 
-  function getPlayerBB (pos) {
+  // The crouching box: 1.5 high since 1.14 (Player.POSES), 1.65 from 1.9 to 1.13 while sneaking
+  // (EntityPlayer.updateSize), none in 1.8. Since 1.14 a player with no room to crouch crawls.
+  const crouchingPose = supportFeature('crouchingPose')
+  physics.playerCrouchHeight = crouchingPose ? 1.5 : supportFeature('sneakingSize') ? Math.fround(1.65) : null
+  physics.playerCrawlHeight = Math.fround(0.6)
+
+  // The height of the box of the player being simulated, by its pose
+  let boxHeight = physics.playerHeight
+
+  function getPlayerBB (pos, height = boxHeight) {
     const w = physics.playerHalfWidth
-    return new AABB(-w, 0, -w, w, physics.playerHeight, w).offset(pos.x, pos.y, pos.z)
+    return new AABB(-w, 0, -w, w, height, w).offset(pos.x, pos.y, pos.z)
+  }
+
+  function heightOf (entity) {
+    if (entity.isCrawling) return physics.playerCrawlHeight
+    if (entity.isCrouching && physics.playerCrouchHeight !== null) return physics.playerCrouchHeight
+    return physics.playerHeight
+  }
+
+  // Entity.canPlayerFitWithinBlocksAndEntitiesWhen, blocks only
+  function fits (world, pos, height) {
+    const bb = getPlayerBB(pos, height).contract(1e-7, 1e-7, 1e-7)
+    return !getSurroundingBBs(world, bb).some(b => b.intersects(bb))
+  }
+
+  // At the end of the tick. Player.updatePlayerPose: the pose wanted if it fits, else crouching,
+  // else crawling; none while even crawling does not fit. EntityPlayer.updateSize before 1.14: the
+  // sneaking or the standing size, once it fits.
+  function updatePose (entity, world) {
+    const crouch = physics.playerCrouchHeight
+    if (crouch === null) return
+    if (entity.elytraFlying) {
+      entity.isCrouching = false
+      entity.isCrawling = false
+      return
+    }
+    const want = entity.control.sneak && !entity.flying ? crouch : physics.playerHeight
+    if (crouchingPose) {
+      if (!fits(world, entity.pos, physics.playerCrawlHeight)) return
+      const h = fits(world, entity.pos, want) ? want : fits(world, entity.pos, crouch) ? crouch : physics.playerCrawlHeight
+      entity.isCrouching = h === crouch
+      entity.isCrawling = h === physics.playerCrawlHeight
+    } else if (want !== heightOf(entity) && fits(world, entity.pos, want)) {
+      entity.isCrouching = want === crouch
+    }
   }
 
   function setPositionToBB (bb, pos) {
@@ -820,6 +863,7 @@ function Physics (mcData, world) {
   }
 
   physics.simulatePlayer = (entity, world) => {
+    boxHeight = heightOf(entity)
     const vel = entity.vel
     const pos = entity.pos
 
@@ -879,7 +923,9 @@ function Physics (mcData, world) {
     let strafe = (entity.control.right - entity.control.left) * 0.98
     let forward = (entity.control.forward - entity.control.back) * 0.98
 
-    if (entity.control.sneak) {
+    // Since 1.14 a player kept crouching or crawling by a low ceiling moves slowly without the key
+    // (LocalPlayer.isMovingSlowly)
+    if (entity.control.sneak || (crouchingPose && (entity.isCrouching || entity.isCrawling))) {
       strafe *= physics.sneakSpeed
       forward *= physics.sneakSpeed
     }
@@ -901,6 +947,8 @@ function Physics (mcData, world) {
     }
 
     moveEntityWithHeading(entity, world, strafe, forward)
+    updatePose(entity, world)
+    boxHeight = heightOf(entity)
 
     return entity
   }
@@ -959,6 +1007,8 @@ class PlayerState {
     this.isCollidedVertically = bot.entity.isCollidedVertically
     this.isSprinting = bot.entity.isSprinting ?? false
     this.elytraFlying = bot.entity.elytraFlying
+    this.isCrouching = bot.entity.isCrouching ?? false
+    this.isCrawling = bot.entity.isCrawling ?? false
     this.jumpTicks = bot.jumpTicks
     this.jumpQueued = bot.jumpQueued
     this.fireworkRocketDuration = bot.fireworkRocketDuration
@@ -1011,6 +1061,8 @@ class PlayerState {
     bot.entity.isCollidedVertically = this.isCollidedVertically
     bot.entity.isSprinting = this.isSprinting
     bot.entity.elytraFlying = this.elytraFlying
+    bot.entity.isCrouching = this.isCrouching
+    bot.entity.isCrawling = this.isCrawling
     bot.jumpTicks = this.jumpTicks
     bot.jumpQueued = this.jumpQueued
     bot.fireworkRocketDuration = this.fireworkRocketDuration
