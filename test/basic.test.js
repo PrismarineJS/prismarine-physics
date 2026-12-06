@@ -107,6 +107,44 @@ describe('Basic tests', () => {
     expect(rows[dip + 1].vy).toBeCloseTo(before * 0.8 - 0.08 / 16, 6)
   })
 
+  // One tick deep under water, still, with or without sneak held: the vertical velocity after it.
+  function sinkVy (ver, sneak, { flying = false } = {}) {
+    const data = require('minecraft-data')(ver)
+    const VBlock = require('prismarine-block')(ver)
+    const world = {
+      getBlock: (pos) => {
+        const type = (pos.y < 60 && pos.y > 40) ? data.blocksByName.water.id : (pos.y <= 40 ? data.blocksByName.stone.id : data.blocksByName.air.id)
+        const b = new VBlock(type, 0, 0)
+        b.position = pos
+        return b
+      }
+    }
+    const physics = Physics(data, world)
+    const player = fakePlayer(new Vec3(0.5, 50, 0.5))
+    player.version = ver
+    player.entity.flying = flying
+    const state = new PlayerState(player, { forward: false, back: false, left: false, right: false, jump: false, sprint: false, sneak })
+    physics.simulatePlayer(state, world).apply(player)
+    return { inWater: player.entity.isInWater, vy: player.entity.velocity.y }
+  }
+
+  it('sinks a player holding sneak in water (1.13+)', () => {
+    for (const ver of ['1.13.2', '26.1']) {
+      const still = sinkVy(ver, false)
+      const sneaking = sinkVy(ver, true)
+      expect(sneaking.inWater).toBe(true)
+      // goDownInWater adds -0.04 before the move, which water inertia (0.8) then damps with the rest
+      expect(sneaking.vy - still.vy).toBeCloseTo(-0.04 * 0.8, 6)
+    }
+  })
+
+  it('leaves sneaking in water alone before 1.13', () => {
+    const still = sinkVy('1.12.2', false)
+    const sneaking = sinkVy('1.12.2', true)
+    expect(sneaking.inWater).toBe(true)
+    expect(sneaking.vy).toBeCloseTo(still.vy, 9)
+  })
+
   // Shallow lava (surface just above the feet) is the case that distinguishes the versions: 1.16+ has a dedicated shallow
   // regime in LivingEntity.travel, while 1.13-1.15 have no split and scale the whole lava velocity by lavaInertia then
   // subtract gravity/4. Same physical setup, feet at 60.5 over lava topping out ~60.79, initial upward velocity 0.1.

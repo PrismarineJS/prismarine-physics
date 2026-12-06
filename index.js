@@ -448,6 +448,7 @@ function Physics (mcData, world) {
   const climbableTrapdoorFeature = supportFeature('climbableTrapdoor')
   const sprintSurvivesMinorCollision = supportFeature('sprintSurvivesMinorCollision')
   const sneakStopsSprinting = supportFeature('sneakStopsSprinting')
+  const sneakSinksInWater = supportFeature('sneakSinksInWater')
   function isOnLadder (world, pos) {
     const block = world.getBlock(pos)
     if (!block) { return false }
@@ -842,6 +843,11 @@ function Physics (mcData, world) {
       // added before the move so Player.travel damps it with the rest of the vertical velocity.
       const vertical = (entity.control.jump ? 1 : 0) - (entity.control.sneak ? 1 : 0)
       vel.y += vertical * Math.fround(entity.flyingSpeed * 3)
+    }
+
+    // LocalPlayer.aiStep: holding sneak in water pulls the player down (goDownInWater), unless flying.
+    if (sneakSinksInWater && !entity.flying && entity.isInWater && entity.control.sneak) {
+      vel.y -= 0.04
     }
 
     // Reset velocity component if it falls under the threshold
