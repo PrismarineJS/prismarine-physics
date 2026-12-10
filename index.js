@@ -19,6 +19,7 @@ function Physics (mcData, world) {
   blockSlipperiness[slimeBlockId] = 0.8
   blockSlipperiness[blocksByName.ice.id] = 0.98
   blockSlipperiness[blocksByName.packed_ice.id] = 0.98
+  if (blocksByName.brittle_ice) blockSlipperiness[blocksByName.brittle_ice.id] = 0.98
   if (blocksByName.frosted_ice) { // 1.9+
     blockSlipperiness[blocksByName.frosted_ice.id] = 0.98
   }

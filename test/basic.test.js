@@ -43,6 +43,26 @@ function fakePlayer (pos) {
 }
 
 describe('Basic tests', () => {
+  it('retains horizontal velocity on 26.4 brittle ice', () => {
+    const data = require('minecraft-data')('26.4')
+    const Block = require('prismarine-block')('26.4')
+    const world = {
+      getBlock (pos) {
+        const type = pos.y < 60 ? data.blocksByName.brittle_ice : data.blocksByName.air
+        const block = Block.fromStateId(type.defaultState, 0)
+        block.position = pos
+        return block
+      }
+    }
+    const player = fakePlayer(new Vec3(0, 60, 0))
+    player.version = '26.4'
+    player.entity.onGround = true
+    player.entity.velocity.set(0.5, -0.0784, 0)
+    const controls = { forward: false, back: false, left: false, right: false, jump: false, sprint: false, sneak: false }
+    Physics(data, world).simulatePlayer(new PlayerState(player, controls), world).apply(player)
+    expect(player.entity.velocity.x).toBeCloseTo(0.5 * 0.98 * 0.91, 7)
+  })
+
   it('Gravity test', () => {
     const physics = Physics(mcData, fakeWorld)
     const controls = {
