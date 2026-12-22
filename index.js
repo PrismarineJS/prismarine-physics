@@ -156,6 +156,18 @@ function Physics (mcData, world) {
     pos.y += dy
   }
 
+  // How far down a sneaking player looks for something to stand on past an edge: as far as it steps down
+  const sneakDrop = supportFeature('sneakLooksOneBlockDown') ? 1 : physics.stepHeight
+
+  // Player.canFallAtLeast: whether a player moved by dx, dz would have nothing under it. What counts is the shapes under
+  // its footprint, not the cells they are in: an open trapdoor holds a player up only over its thin plate.
+  function canFallFrom (world, pos, dx, dz) {
+    const under = getPlayerBB(pos).offset(dx, 0, dz).contract(1e-7, 0, 1e-7)
+    under.maxY = pos.y
+    under.minY = pos.y - sneakDrop - 1e-7
+    return !getSurroundingBBs(world, under).some(blockBB => blockBB.intersects(under))
+  }
+
   function moveEntity (entity, world, dx, dy, dz) {
     const vel = entity.vel
     const pos = entity.pos
@@ -177,20 +189,19 @@ function Physics (mcData, world) {
     if (entity.control.sneak && entity.onGround) {
       const step = 0.05
 
-      // In the 3 loops bellow, y offset should be -1, but that doesnt reproduce vanilla behavior.
-      for (; dx !== 0 && getSurroundingBBs(world, getPlayerBB(pos).offset(dx, 0, 0)).length === 0; oldVelX = dx) {
+      for (; dx !== 0 && canFallFrom(world, pos, dx, 0); oldVelX = dx) {
         if (dx < step && dx >= -step) dx = 0
         else if (dx > 0) dx -= step
         else dx += step
       }
 
-      for (; dz !== 0 && getSurroundingBBs(world, getPlayerBB(pos).offset(0, 0, dz)).length === 0; oldVelZ = dz) {
+      for (; dz !== 0 && canFallFrom(world, pos, 0, dz); oldVelZ = dz) {
         if (dz < step && dz >= -step) dz = 0
         else if (dz > 0) dz -= step
         else dz += step
       }
 
-      while (dx !== 0 && dz !== 0 && getSurroundingBBs(world, getPlayerBB(pos).offset(dx, 0, dz)).length === 0) {
+      while (dx !== 0 && dz !== 0 && canFallFrom(world, pos, dx, dz)) {
         if (dx < step && dx >= -step) dx = 0
         else if (dx > 0) dx -= step
         else dx += step
