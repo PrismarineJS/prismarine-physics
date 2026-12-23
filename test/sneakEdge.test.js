@@ -97,4 +97,62 @@ describe('Sneaking at an edge', () => {
     }
     for (const version of ['1.11.2', '1.12.2']) expectHeld(sneakOnto(version, 'carpet', 0))
   })
+
+  // A sneaking player who has just come off the end of the strip with a run's speed, over a lantern whose top is less
+  // than a step down. The lantern is 0.375 across, so a player on it stands up to 1.9875.
+  function runOffOnto (version, ticks, { jump = false, blocks = true } = {}) {
+    const mcData = require('minecraft-data')(version)
+    const Block = require('prismarine-block')(version)
+    const world = {
+      getBlock: (pos) => {
+        const at = pos.floored()
+        const b = at.y === 60 && at.x <= 0
+          ? new Block(mcData.blocksByName.stone.id, 0, 0)
+          : blocks && at.y === 60 && at.x === 1
+            ? Block.fromProperties('lantern', { hanging: false, waterlogged: false }, 0)
+            : new Block(mcData.blocksByName.air.id, 0, 0)
+        b.position = at
+        return b
+      }
+    }
+    const physics = Physics(mcData, world)
+    const player = {
+      entity: {
+        position: new Vec3(1.29, 61, 0.5),
+        velocity: new Vec3(0.36, 0, 0),
+        onGround: true,
+        isInWater: false,
+        isInLava: false,
+        isInWeb: false,
+        isCollidedHorizontally: false,
+        isCollidedVertically: false,
+        elytraFlying: false,
+        yaw: -Math.PI / 2,
+        pitch: 0,
+        effects: {}
+      },
+      jumpTicks: 0,
+      jumpQueued: false,
+      fireworkRocketDuration: 0,
+      version,
+      inventory: { slots: [] }
+    }
+    const controls = { forward: false, back: false, left: false, right: false, jump, sprint: false, sneak: true }
+    for (let tick = 0; tick < ticks; tick++) physics.simulatePlayer(new PlayerState(player, controls), world).apply(player)
+    return player.entity.position
+  }
+
+  it('holds a player already falling, over what is still within a step of where it stood, since 1.16', () => {
+    for (const version of ['1.16.5', '1.17.1', '1.20.4', '1.21.4', '26.1']) {
+      const { x, y } = runOffOnto(version, 20)
+      expect(x).toBeLessThanOrEqual(1.9876)
+      expect(y).toBeGreaterThan(60.4)
+    }
+    for (const version of ['1.14.4', '1.15.2']) expect(runOffOnto(version, 20).y).toBeLessThan(60)
+  })
+
+  it('lets a player jump out over an edge since 1.21', () => {
+    expect(runOffOnto('1.20.4', 1, { jump: true, blocks: false }).x).toBeLessThanOrEqual(1.3)
+    for (const version of ['1.21.4', '26.1']) expect(runOffOnto(version, 1, { jump: true, blocks: false }).x).toBeCloseTo(1.65, 2)
+  })
 })

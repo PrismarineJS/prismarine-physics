@@ -45,6 +45,16 @@
     "versions": ["1.8", "1.9", "1.10"]
   },
   {
+    "name": "sneakHoldsJustOffEdge",
+    "description": "Sneaking also stops a player that has fallen less than a step, over ground within what is left of the step (Player.isAboveGround, 1.16.2)",
+    "versions": ["1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3"]
+  },
+  {
+    "name": "sneakLetsJumpsGo",
+    "description": "Sneaking doesn't stop a player on its way up (Player.maybeBackOffFromEdge, 1.20.5)",
+    "versions": ["1.21", "26.1", "26.2", "26.3"]
+  },
+  {
     "name": "sneakStopsSprinting",
     "description": "Sneaking stops a running sprint (the forward impulse drops below 0.8); since 1.14 sneaking only prevents starting one",
     "versions": ["1.8", "1.9", "1.10", "1.11", "1.12", "1.13"]
