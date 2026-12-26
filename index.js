@@ -76,7 +76,10 @@ function Physics (mcData, world) {
     ladderClimbSpeed: 0.2,
     playerHalfWidth: 0.3,
     playerHeight: 1.8,
+    playerEyeHeight: 1.62, // Player.STANDING_DIMENSIONS eye height; the crouching and swimming poses are not modelled
+    eyeInFluidOffset: Math.fround(0.11111111), // the float Entity.updateFluidOnEyes and isEyeInFluid add to or take from the eye height
     waterInertia: 0.8,
+    sprintWaterInertia: Math.fround(0.9), // LivingEntity.travel: the horizontal water drag of a sprinting entity
     lavaInertia: 0.5,
     liquidAcceleration: 0.02,
     airborneInertia: 0.91,
@@ -448,6 +451,8 @@ function Physics (mcData, world) {
   const climbableTrapdoorFeature = supportFeature('climbableTrapdoor')
   const sprintSurvivesMinorCollision = supportFeature('sprintSurvivesMinorCollision')
   const sneakStopsSprinting = supportFeature('sneakStopsSprinting')
+  const swimming = supportFeature('swimming')
+  const flyingSprintsInShallowWater = supportFeature('flyingSprintsInShallowWater')
   function isOnLadder (world, pos) {
     const block = world.getBlock(pos)
     if (!block) { return false }
@@ -494,18 +499,27 @@ function Physics (mcData, world) {
   // counts since 1.18). A held key starts the sprint again on the next tick that allows it. One
   // deliberate difference: the client keeps sprinting after the key is released until the forward input
   // ends, here releasing the key stops at once, which is what control.sprint has always meant.
+  // With swimming (1.13+), water with the eyes above it neither starts nor keeps a sprint, sneaking does not
+  // keep one from starting under water (1.14+), and a swim stops only out of the water, or when the forward
+  // input ends off the ground without sneaking.
   function updateSprinting (entity) {
     const hasForwardImpulse = entity.control.forward && !entity.control.back
     if (!entity.control.sprint) {
       entity.isSprinting = false
       return
     }
-    if (!entity.isSprinting && entity.control.sprint && hasForwardImpulse && !entity.control.sneak) {
+    const inShallowWater = swimming && entity.isInWater && !entity.isUnderWater && !(flyingSprintsInShallowWater && entity.flying)
+    const sneakAllowsStart = !entity.control.sneak || (swimming && !sneakStopsSprinting && entity.isUnderWater)
+    if (!entity.isSprinting && entity.control.sprint && hasForwardImpulse && sneakAllowsStart && !inShallowWater) {
       entity.isSprinting = true
     }
     if (entity.isSprinting) {
+      if (swimming && entity.isSwimming) {
+        if (!entity.isInWater || (!hasForwardImpulse && !entity.onGround && !entity.control.sneak)) entity.isSprinting = false
+        return
+      }
       const collided = entity.isCollidedHorizontally && !(sprintSurvivesMinorCollision && entity.minorHorizontalCollision)
-      if (!hasForwardImpulse || collided || (sneakStopsSprinting && entity.control.sneak)) entity.isSprinting = false
+      if (!hasForwardImpulse || collided || (sneakStopsSprinting && entity.control.sneak) || inShallowWater) entity.isSprinting = false
     }
   }
 
@@ -522,7 +536,7 @@ function Physics (mcData, world) {
       const lastY = pos.y
       let acceleration = physics.liquidAcceleration
       const inertia = entity.isInWater ? physics.waterInertia : physics.lavaInertia
-      let horizontalInertia = inertia
+      let horizontalInertia = (swimming && entity.isInWater && entity.isSprinting) ? physics.sprintWaterInertia : inertia
 
       if (entity.isInWater) {
         let strider = Math.min(entity.depthStrider, 3)
@@ -773,6 +787,66 @@ function Physics (mcData, world) {
     return getFluidInBB(world, bb, isWaterBlock)
   }
 
+  // How the eyes are tested for water, which decides when a sprint may swim
+  const eyeInFluidTest = supportFeature('eyeInFluidColumn')
+    ? 'column'
+    : supportFeature('eyeInFluidMargin')
+      ? 'margin'
+      : (supportFeature('eyeInFluidLowered') && !mcData.version['>=']('1.20.5')) ? 'lowered' : 'cell'
+
+  // FlowingFluid.getHeight: a full block under the same fluid, else its own amount over 9
+  function waterHeight (world, pos, block) {
+    return isWaterBlock(world.getBlock(pos.offset(0, 1, 0))) ? 1 : 1 - getLiquidHeightPcent(block)
+  }
+
+  function isWaterSource (block) {
+    return waterLike.has(block.type) || block.isWaterlogged || block.metadata === 0
+  }
+
+  // Whether the eyes of a standing player at pos are in water
+  function isEyeInWater (world, pos) {
+    const eyeY = pos.y + physics.playerEyeHeight
+    const cursor = new Vec3(Math.floor(pos.x), 0, Math.floor(pos.z))
+    if (eyeInFluidTest === 'column') {
+      // EntityFluidInteraction.update: any water block of the eye column within the box whose camera height
+      // reaches the eyes; a source under a block with a sturdy bottom counts as full
+      const bb = getPlayerBB(pos).contract(0.001, 0.001, 0.001)
+      for (cursor.y = Math.floor(bb.minY); cursor.y <= Math.ceil(bb.maxY) - 1; cursor.y++) {
+        const block = world.getBlock(cursor)
+        if (!isWaterBlock(block)) continue
+        const height = waterHeight(world, cursor, block)
+        if (cursor.y + height < bb.minY || eyeY < cursor.y) continue
+        const above = world.getBlock(cursor.offset(0, 1, 0))
+        const cameraHeight = isWaterSource(block) && above && above.boundingBox === 'block' ? 1 : height
+        if (eyeY <= cursor.y + cameraHeight) return true
+      }
+      return false
+    }
+    // Entity.updateFluidOnEyes (1.16 to 1.20.4 lowers the eyes first) and, before 1.16, Entity.isEyeInFluid
+    // (which raises the surface instead)
+    const testY = eyeInFluidTest === 'lowered' ? eyeY - physics.eyeInFluidOffset : eyeY
+    cursor.y = Math.floor(testY)
+    const block = world.getBlock(cursor)
+    if (!isWaterBlock(block)) return false
+    const surface = cursor.y + waterHeight(world, cursor, block)
+    return eyeInFluidTest === 'margin' ? testY < surface + physics.eyeInFluidOffset : surface > testY
+  }
+
+  // Player.tick and Entity.baseTick: the decisions of a tick read the eye test of the tick before (isUnderWater),
+  // then Entity.updateSwimming starts a swim from a sprint with the eyes under water over water at the feet, and
+  // keeps it while sprinting in any water
+  function updateSwimming (world, entity) {
+    entity.isUnderWater = entity.isInWater && entity.isEyeInWater
+    entity.isEyeInWater = isEyeInWater(world, entity.pos)
+    if (entity.flying || !entity.isSprinting) {
+      entity.isSwimming = false
+    } else if (entity.isSwimming) {
+      entity.isSwimming = entity.isInWater
+    } else {
+      entity.isSwimming = entity.isUnderWater && isWaterBlock(world.getBlock(entity.pos.floored()))
+    }
+  }
+
   function getFluidInBB (world, bb, isFluid) {
     return scanFluid(world, bb, isFluid).blocks
   }
@@ -837,6 +911,7 @@ function Physics (mcData, world) {
       entity.isInLava = isMaterialInBB(world, lavaBB, lavaIds)
     }
 
+    if (swimming) updateSwimming(world, entity)
     if (entity.flying) {
       // LocalPlayer.aiStep: jump and sneak climb and descend at three times the flying speed,
       // added before the move so Player.travel damps it with the rest of the vertical velocity.
@@ -958,6 +1033,9 @@ class PlayerState {
     this.minorHorizontalCollision = bot.entity.minorHorizontalCollision ?? false
     this.isCollidedVertically = bot.entity.isCollidedVertically
     this.isSprinting = bot.entity.isSprinting ?? false
+    this.isSwimming = bot.entity.isSwimming ?? false
+    this.isEyeInWater = bot.entity.isEyeInWater ?? false
+    this.isUnderWater = bot.entity.isUnderWater ?? false
     this.elytraFlying = bot.entity.elytraFlying
     this.jumpTicks = bot.jumpTicks
     this.jumpQueued = bot.jumpQueued
@@ -1010,6 +1088,9 @@ class PlayerState {
     bot.entity.minorHorizontalCollision = this.minorHorizontalCollision
     bot.entity.isCollidedVertically = this.isCollidedVertically
     bot.entity.isSprinting = this.isSprinting
+    bot.entity.isSwimming = this.isSwimming
+    bot.entity.isEyeInWater = this.isEyeInWater
+    bot.entity.isUnderWater = this.isUnderWater
     bot.entity.elytraFlying = this.elytraFlying
     bot.jumpTicks = this.jumpTicks
     bot.jumpQueued = this.jumpQueued

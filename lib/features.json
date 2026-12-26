@@ -48,5 +48,30 @@
     "name": "sprintSurvivesMinorCollision",
     "description": "A horizontal collision within 8 degrees of the wanted direction (LocalPlayer.isHorizontalCollisionMinor) does not stop sprinting",
     "versions": ["1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3"]
+  },
+  {
+    "name": "swimming",
+    "description": "Sprinting with the eyes under water swims (Entity.updateSwimming), sprinting in water takes the sprint drag of 0.9 instead of 0.8 (LivingEntity.travel), and a sprint cannot start or run on in water with the eyes above it (LocalPlayer.aiStep)",
+    "versions": ["1.13", "1.14", "1.15", "1.16", "1.17", "1.18", "1.19", "1.20", "1.21", "26.1", "26.2", "26.3"]
+  },
+  {
+    "name": "eyeInFluidMargin",
+    "description": "The eyes are in a fluid while below its surface plus 0.11111111 in the block that holds them (Entity.isEyeInFluid)",
+    "versions": ["1.13", "1.14", "1.15"]
+  },
+  {
+    "name": "eyeInFluidLowered",
+    "description": "The fluid test on the eyes runs 0.11111111 below them (Entity.updateFluidOnEyes), until 1.20.4; from 1.20.5 it runs at the eyes",
+    "versions": ["1.16", "1.17", "1.18", "1.19", "1.20"]
+  },
+  {
+    "name": "eyeInFluidColumn",
+    "description": "The eyes are in a fluid block of their column whose camera height (a full block for a source under a sturdy face) reaches them (EntityFluidInteraction.update)",
+    "versions": ["26.1", "26.2", "26.3"]
+  },
+  {
+    "name": "flyingSprintsInShallowWater",
+    "description": "A flying player may sprint in water with its eyes above it (LocalPlayer.isSprintingPossible)",
+    "versions": ["26.1", "26.2", "26.3"]
   }
 ]
